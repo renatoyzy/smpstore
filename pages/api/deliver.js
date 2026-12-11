@@ -19,7 +19,7 @@ async function sendDiscordNotification({ player, productName, amount = 1, quanti
     color: 0x00FF00,
     fields,
     timestamp: new Date().toISOString(),
-    footer: { text: "Servidor eterno do Ei Mine - Minecraft de verdade!" }
+    footer: { text: "Experimento Social do Ei Mine - Minecraft de verdade!" }
   };
 
   await fetch(webhookUrl, {

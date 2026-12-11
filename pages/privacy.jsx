@@ -8,8 +8,8 @@ export default function Privacy() {
   return (
     <>
       <CustomHead
-        pageTitle="Servidor Eterno do Ei Mine - Política de Privacidade"
-        pageDescription="Saiba como o Servidor Eterno do Ei Mine coleta, usa e protege suas informações pessoais em nossa loja online."
+        pageTitle="Experimento Social do Ei Mine - Política de Privacidade"
+        pageDescription="Saiba como o Experimento Social do Ei Mine coleta, usa e protege suas informações pessoais em nossa loja online."
         pageUrl="https://eiminestore.vercel.app//privacy"
       />
 

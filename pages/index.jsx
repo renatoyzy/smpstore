@@ -12,7 +12,7 @@ export default function Home() {
   useEffect(() => {
     async function fetchStatus() {
       try {
-        const res = await fetch('https://api.mcstatus.io/v2/status/java/enx-cirion-38.enx.host:11659');
+        const res = await fetch('https://api.mcstatus.io/v2/status/java/enx-cirion-111.enx.host:10039');
         const data = await res.json();
         setStatus(data);
         console.log(data)
@@ -28,8 +28,8 @@ export default function Home() {
   return (
     <>
       <CustomHead 
-        pageTitle="Servidor Eterno do Ei Mine - Loja"
-        pageDescription="Compre produtos para o Servidor Eterno do Ei Mine. Apoie o servidor e melhore sua experiência de jogo!"
+        pageTitle="Experimento Social do Ei Mine - Loja"
+        pageDescription="Compre produtos para o Experimento Social do Ei Mine. Apoie o servidor e melhore sua experiência de jogo!"
         pageUrl="https://eiminestore.vercel.app/"
       />
 

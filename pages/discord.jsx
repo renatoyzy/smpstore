@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-export const DISCORD_LINK = 'https://discord.gg/Xe9evKrKaX';
+export const DISCORD_LINK = 'https://discord.gg/49SSuj4rBC';
 
 export default function Discord() {
 

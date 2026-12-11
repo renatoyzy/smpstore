@@ -8,8 +8,8 @@ export default function Terms() {
   return (
     <>
       <CustomHead
-        pageTitle="Servidor Eterno do Ei Mine - Termos de Uso"
-        pageDescription="Leia os termos de uso da loja do Servidor Eterno do Ei Mine e saiba mais sobre suas responsabilidades ao utilizar nossos serviços."
+        pageTitle="Experimento Social do Ei Mine - Termos de Uso"
+        pageDescription="Leia os termos de uso da loja do Experimento Social do Ei Mine e saiba mais sobre suas responsabilidades ao utilizar nossos serviços."
         pageUrl="https://eiminestore.vercel.app//terms"
       />
 
