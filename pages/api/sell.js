@@ -1,54 +1,40 @@
-import { MercadoPagoConfig, Payment } from "mercadopago";
-import { PRODUCTS, COUPONS } from "@/components/Product"; // ajuste o caminho se necessário
+import { paymentApi, STORE_ID } from "@/lib/mercadopago";
+import { findCoupon, validateOrder } from "@/lib/order";
 
-const useSandbox = String(process.env.USE_SANDBOX).toUpperCase() === 'TRUE';
-
-const client = new MercadoPagoConfig({
-  accessToken: useSandbox
-    ? process.env.MERCADO_PAGO_SANDBOX_TOKEN
-    : process.env.MERCADO_PAGO_ACCESS_TOKEN,
-});
-
-const paymentApi = new Payment(client);
+const SITE_URL = process.env.SITE_URL || 'https://eiminestore.vercel.app';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ message: 'Método não permitido' });
   }
 
+  const order = validateOrder(req.body || {});
+  if (order.error) return res.status(400).json({ message: order.error });
+  const { product, player, quantity } = order;
+
+  let coupon = null;
+  if (req.body.coupon) {
+    coupon = findCoupon(req.body.coupon);
+    if (!coupon) return res.status(400).json({ message: 'Cupom inválido ou expirado' });
+  }
+
+  const amount = Number((product.price * quantity * (1 - (coupon?.discount || 0))).toFixed(2));
+
   try {
-    let { product, productName, player, color, custom_color, quantity, coupon } = req.body;
-
-    if (!product || !player) {
-      return res.status(400).json({ message: 'Dados obrigatórios não informados' });
-    }
-
-    if(!quantity) quantity = 1;
-
-    // Calcula o valor total
-    let basePrice = getPriceByProductId(product);
-    let amount = basePrice * Number(quantity);
-
-    // Aplica cupom se válido
-    let appliedCoupon = null;
-    if (coupon && typeof coupon === 'string') {
-      const couponKey = coupon.trim().toUpperCase();
-      if (COUPONS[couponKey]) {
-        amount = amount * (1 - COUPONS[couponKey]);
-        appliedCoupon = couponKey;
-      }
-    }
-
-    // Arredonda para 2 casas decimais
-    amount = Number(amount.toFixed(2));
-
-    const description = buildDescription({ product, productName, player, color, custom_color });
-
     const payment = await paymentApi.create({
       body: {
         transaction_amount: amount,
-        description,
+        description: `[Ei Mine] Produto: ${product.name} (${product.id}) x${quantity} | Jogador: ${player}`,
         payment_method_id: 'pix',
+        notification_url: `${SITE_URL}/api/webhook`,
+        // É daqui que a entrega lê o que foi comprado
+        metadata: {
+          store: STORE_ID,
+          product: product.id,
+          player,
+          quantity,
+          coupon: coupon?.code || '',
+        },
         payer: {
           email: `${player}+${Date.now()}@smpraiz.com`,
           first_name: player,
@@ -60,41 +46,16 @@ export default async function handler(req, res) {
       }
     });
 
-    const { id, point_of_interaction } = payment;
+    const { qr_code_base64, qr_code } = payment.point_of_interaction.transaction_data;
 
     return res.status(200).json({
-      success: true,
-      paymentId: String(id),
-      qrCodeBase64: point_of_interaction.transaction_data.qr_code_base64,
-      pixCode: point_of_interaction.transaction_data.qr_code,
-      expiresAt: point_of_interaction.transaction_data.qr_code_expiration_date,
+      paymentId: String(payment.id),
+      qrCodeBase64: qr_code_base64,
+      pixCode: qr_code,
       amount,
-      player,
-      product,
-      productName,
-      color,
-      custom_color,
-      quantity,
-      coupon: appliedCoupon
     });
   } catch (error) {
     console.error('Erro ao criar pagamento:', error);
-    return res.status(500).json({ message: error.message || 'Erro ao criar pagamento' });
+    return res.status(500).json({ message: 'Erro ao criar pagamento. Tente novamente.' });
   }
-}
-
-// Refatorado para buscar o preço na const PRODUCTS
-function getPriceByProductId(productId) {
-  for (const category of Object.values(PRODUCTS)) {
-    const found = category.find(p => p.id === productId);
-    if (found) return found.price;
-  }
-  return 0.01; // valor padrão caso não encontre
-}
-
-function buildDescription({ product, productName, player, color, custom_color }) {
-  let desc = `[Ei Mine] Produto: ${productName} (${product}) | Jogador: ${player}`;
-  if (color) desc += ` | Cor: ${color}`;
-  if (custom_color) desc += ` | Cor Customizada: ${custom_color}`;
-  return desc;
 }

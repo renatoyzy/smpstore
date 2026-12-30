@@ -1,7 +1,7 @@
 import styles from "@/components/Product.module.css";
 import Popup from 'reactjs-popup';
 import Link from "next/link";
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Traduz o status do pagamento
@@ -16,40 +16,6 @@ function translateStatus(status) {
         cancelled: 'Cancelado',
     };
     return map[status] || status;
-}
-
-/**
- * Produtos disponíveis na loja
- */
-export const PRODUCTS = {
-    'Produtos': [
-        {
-            name: 'VIP',
-            id: 'vip1',
-            price: 19.99,
-            description: 'Burle o limite de jogadores online, entre na whitelist e tenha um nome colorido! Por um mês.',
-            expanded_description: 'Burle o limite de jogadores online, entre na whitelist e tenha um nome colorido! O VIP dura por 30 dias após a compra.',
-            icon: 'https://minecraft.wiki/images/Apple_JE3_BE3.png?3853a',
-            fields: [
-                {
-                    name: 'quantity',
-                    type: 'number',
-                    placeholder: 'Meses (1-12)',
-                    required: true,
-                    min: 1,
-                    max: 12,
-                    value: 1,
-                },
-            ],
-        }
-    ]
-}
-
-/**
- * Cupons disponíveis
- */
-export const COUPONS = {
-    'SOUADMAQ': 0.99,
 }
 
 /**
@@ -107,14 +73,15 @@ function ProductPopup({ product }) {
     const [loading, setLoading] = useState(false);
     const [paymentData, setPaymentData] = useState(null);
     const [paymentStatus, setPaymentStatus] = useState(null);
+    const [delivered, setDelivered] = useState(false);
     const [error, setError] = useState(null);
-    const [pollingId, setPollingId] = useState(null);
+    const pollingRef = useRef(null);
 
     const [playerName, setPlayerName] = useState('');
     const [coupon, setCoupon] = useState('');
-    const [previewPrice, setPreviewPrice] = useState(product.price);
     const [quantity, setQuantity] = useState(product.fields?.find(f => f.name === 'quantity')?.defaultValue || 1);
-    const [couponStatus, setCouponStatus] = useState(null);
+
+    const previewPrice = (product.price * (Number(quantity) || 1)).toFixed(2);
 
     const handleFormSubmit = async (e) => {
         e.preventDefault();
@@ -147,68 +114,47 @@ function ProductPopup({ product }) {
         }
     };
 
-    // Preview do preço considerando quantidade e cupom
-    useEffect(() => {
-        let basePrice = product.price;
-        let qty = Number(quantity) || 1;
-        let finalPrice = basePrice * qty;
-
-        // Simulação de cupom (pode ser adaptado para API)
-        if (Object.keys(COUPONS).includes(coupon.trim().toUpperCase())) {
-            finalPrice = finalPrice * (1 - COUPONS[coupon.trim().toUpperCase()]);
-            setCouponStatus(`Cupom aplicado: ${COUPONS[coupon.trim().toUpperCase()] * 100}% de desconto!`);
-        } else if (coupon.trim()) {
-            setCouponStatus('Cupom inválido ou expirado.');
-        } else {
-            setCouponStatus(null);
-        }
-        setPreviewPrice(finalPrice.toFixed(2));
-    }, [quantity, coupon, product.price]);
+    // O servidor confirma o pagamento e entrega o VIP; aqui só acompanhamos.
+    // Se a pessoa fechar a página, a entrega acontece do mesmo jeito (/api/webhook).
+    const stopPaymentPolling = () => {
+        clearInterval(pollingRef.current);
+        pollingRef.current = null;
+    };
 
     const startPaymentPolling = (paymentId) => {
+        stopPaymentPolling();
+        const startedAt = Date.now();
+        let busy = false;
+
         const interval = setInterval(async () => {
+            if (busy) return;
+            if (Date.now() - startedAt > 30 * 60 * 1000) return stopPaymentPolling();
+
+            busy = true;
             try {
                 const response = await fetch(`/api/payment-status/${paymentId}`);
                 const result = await response.json();
+                if (!response.ok || pollingRef.current !== interval) return;
+
                 setPaymentStatus(result.status);
+                if (result.status === 'approved') setCurrentStep('success');
+                if (result.delivered) setDelivered(true);
+                if (result.delivered || ['rejected', 'cancelled'].includes(result.status)) stopPaymentPolling();
             } catch (err) {
                 console.warn("Erro ao verificar pagamento", err);
+            } finally {
+                busy = false;
             }
         }, 5000);
 
-        setPollingId(interval);
-        setTimeout(() => clearInterval(interval), 10 * 60 * 1000);
+        pollingRef.current = interval;
     };
 
-    // useEffect para entrega automática quando aprovado
-    useEffect(() => {
-        if (paymentStatus === 'approved' && paymentData) {
-            // Para o polling
-            if (pollingId) clearInterval(pollingId);
-
-            setCurrentStep('success');
-
-            // Entrega o item
-            fetch('/api/deliver', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    player: paymentData.player,
-                    product: paymentData.product,
-                    productName: paymentData.productName,
-                    amount: paymentData.amount,
-                    quantity: paymentData.quantity,
-                    coupon: paymentData.coupon,
-                    extra: {
-                        color: paymentData.color,
-                        custom_color: paymentData.custom_color,
-                    }
-                }),
-            });
-        }
-    }, [paymentStatus, paymentData, pollingId]);
+    useEffect(() => stopPaymentPolling, []);
 
     const resetPopup = () => {
+        stopPaymentPolling();
+        setDelivered(false);
         setCurrentStep('form');
         setPaymentData(null);
         setError(null);
@@ -248,7 +194,6 @@ function ProductPopup({ product }) {
 
                                 <form onSubmit={handleFormSubmit}>
                                     <input type="hidden" name="product" value={product.id} />
-                                    <input type="hidden" name="productName" value={product.name} />
 
                                     <div id={styles.playerInput}>
                                         <img 
@@ -299,10 +244,8 @@ function ProductPopup({ product }) {
                                         value={coupon}
                                         onChange={e => setCoupon(e.target.value.toUpperCase().replace(/[^A-Z0-9]+/g, ''))}
                                     />
-                                    {couponStatus && (
-                                        <span style={{ color: couponStatus.includes('Cupom aplicado') ? 'lime' : 'red' }}>
-                                            {couponStatus}
-                                        </span>
+                                    {coupon && (
+                                        <span>O desconto aparece no valor do PIX.</span>
                                     )}
 
                                     <p className={styles.terms}>Ao confirmar a compra do produto você afirma que concorda com nossos <Link href={'/terms'}>Termos de Uso</Link> e <Link href={'/privacy'}>Política de privacidade</Link>.</p>
@@ -356,8 +299,8 @@ function ProductPopup({ product }) {
                         {currentStep === 'success' && (
                             <div className={styles.successStep}>
                                 <h3>🎉 Pagamento Confirmado!</h3>
-                                <p>Sua compra foi processada com sucesso!</p>
-                                <p>O produto {product.name} será entregue em breve no servidor.</p>
+                                <p>{delivered ? 'Sua compra foi enviada para o servidor!' : 'Estamos ativando sua compra no servidor...'}</p>
+                                <p>{delivered ? 'Se você ainda não entrou no servidor, ela ativa quando você entrar.' : 'Pode fechar esta página: a ativação continua sozinha.'}</p>
 
                                 <div className="actions">
                                     <button onClick={close}>Fechar</button>

@@ -1,7 +1,8 @@
 import styles from "@/styles/pages/shop.module.css";
 import { useEffect, useState } from "react";
 import MainLayout from "@/layout/MainLayout";
-import Product, { PRODUCTS } from "@/components/Product";
+import Product from "@/components/Product";
+import { PRODUCTS } from "@/lib/products";
 import CustomHead from "@/components/CustomHead";
 
 export default function Home() {

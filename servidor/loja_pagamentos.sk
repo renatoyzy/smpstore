@@ -1,0 +1,13 @@
+# Recebe as entregas do site da loja e garante que cada pagamento só vale uma vez.
+# Vai em plugins/Skript/scripts/ do servidor Principal, junto com o loja.sk.
+# Uso (feito pelo site): /smpstorepay <id do pagamento> <produto> <jogador> <quantidade>
+
+command /smpstorepay <text> <text> <text> <integer>:
+    permission: cubopolis.store
+    trigger:
+        if {loja::pagamentos::%arg-1%} is set:
+            send "LOJA_JA_ENTREGUE"
+            stop
+        set {loja::pagamentos::%arg-1%} to "%arg-2% %arg-3% %arg-4% %now%"
+        execute console command "smpstore %arg-2% %arg-3% %arg-4%"
+        send "LOJA_ENTREGUE"
